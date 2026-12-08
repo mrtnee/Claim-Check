@@ -2,6 +2,10 @@
 
 A propaganda debunking tool where users submit a claim or talking point, the app analyzes it via AI, and returns structured results identifying propaganda techniques, counter-arguments, and a truthfulness assessment.
 
+## Status
+
+**Complete.** ClaimCheck was a time-boxed portfolio project and is no longer under active development. It runs fully locally via Docker Compose. Cloud deployment (AWS) and CI/CD were planned but are out of scope and were not built.
+
 ## Architecture
 
 Layered architecture (DDD-inspired, not over-engineered):
@@ -22,19 +26,20 @@ Layered architecture (DDD-inspired, not over-engineered):
 | LLM | Anthropic Claude API (raw HTTP, no SDK) |
 | Auth | ASP.NET Core Identity + JWT |
 | Testing | xUnit + Moq |
-| Containerization | Docker |
-| CI/CD | GitHub Actions |
-| Hosting | AWS ECS Fargate (API), RDS (PostgreSQL), S3 + CloudFront (frontend) |
+| Containerization | Docker + Docker Compose |
 
 ## Features
 
-**Core**
+**Implemented**
+- User registration and login (JWT)
 - Submit a claim for analysis
 - Receive structured debunking: propaganda techniques, counter-arguments, truthfulness assessment
 - Persist results to database
-- User history
+- Health check endpoint (`/health`) and OpenAPI docs via Scalar
 
-**Nice to have**
+**Not implemented (out of scope)**
+- Deployment to AWS (ECS Fargate, RDS, S3 + CloudFront) and a GitHub Actions CI/CD pipeline
+- User history of past analyses
 - Favorite/save debunkings
 - Search past results
 - Shareable public links
@@ -43,7 +48,7 @@ Layered architecture (DDD-inspired, not over-engineered):
 
 ## LLM Integration
 
-Calls the Anthropic API directly via a thin `HttpClient` wrapper. Each request sends a system prompt defining the analysis JSON schema and a user message containing the claim. Structured outputs enforce the response format.
+Calls the Anthropic API directly via a thin `HttpClient` wrapper. Each request sends a system prompt defining the analysis JSON schema and a user message containing the claim. The prompt instructs Claude to reply with JSON only, which is then deserialized into the domain result.
 
 ## Getting Started
 
@@ -100,4 +105,10 @@ Database migrations run automatically on API startup — no manual steps needed.
 dotnet test
 ```
 
-Unit tests cover the domain and application layers. Integration tests cover the Anthropic client and database layer.
+Unit tests live in `tests/ClaimCheck.UnitTests` (xUnit + Moq) and cover:
+
+- **Domain** — `ClaimText` validation and `ClaimAnalysis` creation
+- **Application** — `AnalyzeClaimHandler` orchestration, using mocked `IClaudeClient` and `IClaimRepository`
+- **Infrastructure** — `ClaudeClient` request building and response parsing, using a stub `HttpMessageHandler` (no network calls or API key needed)
+
+There are no integration tests against a real database or the live Anthropic API.
