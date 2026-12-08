@@ -4,4 +4,5 @@
   <Project Path="src/ClaimCheck.Infrastructure/ClaimCheck.Infrastructure.csproj" />
   <Project Path="src/ClaimCheck.API/ClaimCheck.API.csproj" />
   <Project Path="src/ClaimCheck.Web/ClaimCheck.Web.csproj" />
+  <Project Path="tests/ClaimCheck.UnitTests/ClaimCheck.UnitTests.csproj" />
 </Solution>
