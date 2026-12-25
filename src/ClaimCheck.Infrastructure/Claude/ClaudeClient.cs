@@ -53,6 +53,14 @@ public sealed class ClaudeClient(HttpClient http, IOptions<ClaudeOptions> option
       .ReadFromJsonAsync<AnthropicResponse>(JsonOptions, ct)
       ?? throw new InvalidOperationException("Empty response from Anthropic API.");
 
+    // Check before reading the content: both cases can come back with partial text or none at all.
+    if (envelope.StopReason == "max_tokens")
+      throw new InvalidOperationException(
+        $"Claude's reply was cut off at the {_options.MaxTokens}-token limit. Increase Anthropic:MaxTokens.");
+
+    if (envelope.StopReason == "refusal")
+      throw new InvalidOperationException("Claude declined to analyze this claim.");
+
     var text = envelope.Content.First(c => c.Type == "text").Text;
 
     return JsonSerializer.Deserialize<ClaimAnalysisResult>(text, JsonOptions)
@@ -60,7 +68,8 @@ public sealed class ClaudeClient(HttpClient http, IOptions<ClaudeOptions> option
   }
 
   private sealed record AnthropicResponse(
-    [property: JsonPropertyName("content")] AnthropicContentBlock[] Content
+    [property: JsonPropertyName("content")] AnthropicContentBlock[] Content,
+    [property: JsonPropertyName("stop_reason")] string? StopReason
   );
 
   private sealed record AnthropicContentBlock(

@@ -5,6 +5,9 @@ public sealed class ClaudeOptions
   public const string SectionName = "Anthropic";
 
   public string ApiKey { get; set; } = string.Empty;
-  public string Model { get; set; } = "claude-haiku-4-5-20251001";
-  public int MaxTokens { get; set; } = 1024;
+  // Faster, cheaper alternative: "claude-haiku-5-5"
+  public string Model { get; set; } = "claude-sonnet-5-6";
+
+  // Thinking tokens count toward this limit, so leave headroom above the expected answer.
+  public int MaxTokens { get; set; } = 4096;
 }
