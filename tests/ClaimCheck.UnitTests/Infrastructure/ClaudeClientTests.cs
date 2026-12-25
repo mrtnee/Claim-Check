@@ -90,6 +90,29 @@ public class ClaudeClientTests
     await Assert.ThrowsAsync<InvalidOperationException>(() => client.AnalyzeAsync(ClaimText.Create("Claim")));
   }
 
+  [Fact]
+  public async Task AnalyzeAsync_WhenReplyIsCutOff_ThrowsWithTokenLimit()
+  {
+    var body = $$"""{"content":[{{TextBlock("{\"techniques\":[")}}],"stop_reason":"max_tokens"}""";
+    var (client, _) = CreateClient(HttpStatusCode.OK, body);
+
+    var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+      () => client.AnalyzeAsync(ClaimText.Create("Claim")));
+
+    Assert.Contains("512-token limit", ex.Message);
+  }
+
+  [Fact]
+  public async Task AnalyzeAsync_WhenClaudeRefuses_ThrowsClearError()
+  {
+    var (client, _) = CreateClient(HttpStatusCode.OK, """{"content":[],"stop_reason":"refusal"}""");
+
+    var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+      () => client.AnalyzeAsync(ClaimText.Create("Claim")));
+
+    Assert.Contains("declined", ex.Message);
+  }
+
   private static (ClaudeClient Client, StubHandler Handler) CreateClient(HttpStatusCode status, string body)
   {
     var handler = new StubHandler(status, body);
