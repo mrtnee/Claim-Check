@@ -1,10 +1,12 @@
 # ClaimCheck
 
+[![CI](https://github.com/mrtnee/Claim-Check/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mrtnee/Claim-Check/actions/workflows/ci.yml)
+
 A propaganda debunking tool where users submit a claim or talking point, the app analyzes it via AI, and returns structured results identifying propaganda techniques, counter-arguments, and a truthfulness assessment.
 
 ## Status
 
-**Complete.** ClaimCheck was a time-boxed portfolio project and is no longer under active development. It runs fully locally via Docker Compose. Cloud deployment (AWS) and CI/CD were planned but are out of scope and were not built.
+ClaimCheck runs fully locally via Docker Compose. GitHub Actions builds and tests every pull request, checks for packages with known vulnerabilities, and builds the Docker images. There is no cloud deployment.
 
 ## Architecture
 
@@ -27,6 +29,7 @@ Layered architecture (DDD-inspired, not over-engineered):
 | Auth | ASP.NET Core Identity + JWT |
 | Testing | xUnit + Moq |
 | Containerization | Docker + Docker Compose |
+| CI | GitHub Actions |
 
 ## Features
 
@@ -38,7 +41,7 @@ Layered architecture (DDD-inspired, not over-engineered):
 - Health check endpoint (`/health`) and OpenAPI docs via Scalar
 
 **Not implemented (out of scope)**
-- Deployment to AWS (ECS Fargate, RDS, S3 + CloudFront) and a GitHub Actions CI/CD pipeline
+- Cloud deployment
 - User history of past analyses
 - Favorite/save debunkings
 - Search past results
