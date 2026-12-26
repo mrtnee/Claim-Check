@@ -65,11 +65,9 @@
     _loading = true;
     try
     {
-      var success = await AuthService.LoginAsync(_email, _password);
-      if (success)
+      _error = await AuthService.LoginAsync(_email, _password);
+      if (_error is null)
         Nav.NavigateTo("/", replace: true);
-      else
-        _error = "Invalid email or password.";
     }
     finally
     {

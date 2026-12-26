@@ -24,6 +24,8 @@ public static class DependencyInjection
     services.AddHttpClient<IClaudeClient, ClaudeClient>(client =>
     {
       client.BaseAddress = new Uri("https://api.anthropic.com/");
+      // Replies usually take seconds; fail well before the default 100 seconds
+      client.Timeout = TimeSpan.FromSeconds(60);
     });
 
     services.AddDbContext<AppDbContext>(options =>

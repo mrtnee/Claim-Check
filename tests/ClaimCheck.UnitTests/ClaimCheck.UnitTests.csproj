@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\ClaimCheck.Domain\ClaimCheck.Domain.csproj" />
     <ProjectReference Include="..\..\src\ClaimCheck.Application\ClaimCheck.Application.csproj" />
     <ProjectReference Include="..\..\src\ClaimCheck.Infrastructure\ClaimCheck.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\ClaimCheck.API\ClaimCheck.API.csproj" />
   </ItemGroup>
 
 </Project>

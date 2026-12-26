@@ -1,7 +1,9 @@
 using System.Security.Claims;
+using ClaimCheck.API.RateLimiting;
 using ClaimCheck.Application.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ClaimCheck.API.Claims;
 
@@ -13,13 +15,11 @@ public sealed class ClaimsController(AnalyzeClaimHandler handler) : ControllerBa
   private readonly AnalyzeClaimHandler _handler = handler;
 
   [HttpPost]
+  [EnableRateLimiting(RateLimitPolicies.Claims)]
   public async Task<ActionResult<ClaimResponse>> Post(
     [FromBody] ClaimRequest request,
     CancellationToken ct)
   {
-    if (string.IsNullOrWhiteSpace(request.ClaimText))
-      return BadRequest("Claim text is required.");
-
     var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     var result = await _handler.HandleAsync(new AnalyzeClaimCommand(request.ClaimText, userId), ct);
 

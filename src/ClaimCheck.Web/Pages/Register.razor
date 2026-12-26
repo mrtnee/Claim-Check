@@ -79,8 +79,9 @@
       var errors = await AuthService.RegisterAsync(_email, _password);
       if (errors.Length == 0)
       {
-        await AuthService.LoginAsync(_email, _password);
-        Nav.NavigateTo("/", replace: true);
+        // The account exists now, so if login fails the login page is the right place to retry
+        var loginError = await AuthService.LoginAsync(_email, _password);
+        Nav.NavigateTo(loginError is null ? "/" : "/login", replace: true);
       }
       else
       {

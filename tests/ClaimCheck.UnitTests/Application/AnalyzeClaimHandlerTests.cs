@@ -75,7 +75,7 @@ public class AnalyzeClaimHandlerTests
   [Fact]
   public async Task HandleAsync_WithEmptyClaim_ThrowsWithoutCallingDependencies()
   {
-    await Assert.ThrowsAsync<ArgumentException>(
+    await Assert.ThrowsAsync<ClaimValidationException>(
       () => _handler.HandleAsync(new AnalyzeClaimCommand("   ", "user-1")));
 
     _claudeClient.VerifyNoOtherCalls();
@@ -87,9 +87,9 @@ public class AnalyzeClaimHandlerTests
   {
     _claudeClient
       .Setup(c => c.AnalyzeAsync(It.IsAny<ClaimText>(), It.IsAny<CancellationToken>()))
-      .ThrowsAsync(new HttpRequestException("Upstream error"));
+      .ThrowsAsync(new ClaimAnalysisException(ClaimAnalysisFailure.Unavailable, "Upstream error"));
 
-    await Assert.ThrowsAsync<HttpRequestException>(
+    await Assert.ThrowsAsync<ClaimAnalysisException>(
       () => _handler.HandleAsync(new AnalyzeClaimCommand("Claim", "user-1")));
 
     _repository.VerifyNoOtherCalls();

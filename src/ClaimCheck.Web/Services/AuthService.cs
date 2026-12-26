@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
@@ -7,7 +8,8 @@ namespace ClaimCheck.Web.Services;
 public interface IAuthService
 {
   Task<string[]> RegisterAsync(string email, string password);
-  Task<bool> LoginAsync(string email, string password);
+  // Returns null on success, otherwise a message to show
+  Task<string?> LoginAsync(string email, string password);
   Task LogoutAsync();
   Task<string?> GetTokenAsync();
 }
@@ -34,6 +36,10 @@ public sealed class AuthService : IAuthService
     if (response.IsSuccessStatusCode)
       return [];
 
+    // Identity's validation errors come back as a plain list; anything else is problem details
+    if (response.StatusCode != HttpStatusCode.BadRequest)
+      return [await ApiErrors.ReadMessageAsync(response)];
+
     try
     {
       var errors = await response.Content.ReadFromJsonAsync<string[]>();
@@ -45,20 +51,23 @@ public sealed class AuthService : IAuthService
     }
   }
 
-  public async Task<bool> LoginAsync(string email, string password)
+  public async Task<string?> LoginAsync(string email, string password)
   {
     var response = await _http.PostAsJsonAsync("api/auth/login", new { email, password });
 
+    if (response.StatusCode == HttpStatusCode.Unauthorized)
+      return "Invalid email or password.";
+
     if (!response.IsSuccessStatusCode)
-      return false;
+      return await ApiErrors.ReadMessageAsync(response);
 
     var result = await response.Content.ReadFromJsonAsync<LoginResponse>();
     if (result?.Token is null)
-      return false;
+      return "Login failed. Please try again.";
 
     await _js.InvokeVoidAsync("localStorage.setItem", TokenKey, result.Token);
     NotifyChanged();
-    return true;
+    return null;
   }
 
   public async Task LogoutAsync()
