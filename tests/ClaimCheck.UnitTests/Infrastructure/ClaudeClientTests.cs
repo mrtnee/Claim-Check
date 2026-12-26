@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using ClaimCheck.Application.Claims;
 using ClaimCheck.Domain.Claims;
 using ClaimCheck.Infrastructure.Claude;
 using Microsoft.Extensions.Options;
@@ -66,28 +67,116 @@ public class ClaudeClientTests
     Assert.Equal("The earth is flat", message.GetProperty("content").GetString());
   }
 
-  [Fact]
-  public async Task AnalyzeAsync_WhenApiReturnsError_Throws()
+  [Theory]
+  [InlineData(HttpStatusCode.TooManyRequests)]
+  [InlineData(HttpStatusCode.InternalServerError)]
+  [InlineData(HttpStatusCode.ServiceUnavailable)]
+  [InlineData((HttpStatusCode)529)] // Anthropic's "overloaded"
+  public async Task AnalyzeAsync_WhenApiIsBusyOrDown_ThrowsUnavailable(HttpStatusCode status)
   {
-    var (client, _) = CreateClient(HttpStatusCode.TooManyRequests, """{"type":"error"}""");
+    var (client, _) = CreateClient(status, """{"type":"error"}""");
 
-    await Assert.ThrowsAsync<HttpRequestException>(() => client.AnalyzeAsync(ClaimText.Create("Claim")));
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Unavailable, ex.Failure);
+    Assert.Contains($"{(int)status}", ex.Message);
+  }
+
+  [Theory]
+  [InlineData(HttpStatusCode.BadRequest)]
+  [InlineData(HttpStatusCode.Unauthorized)]
+  public async Task AnalyzeAsync_WhenApiRejectsRequest_ThrowsFailed(HttpStatusCode status)
+  {
+    var (client, _) = CreateClient(status, """{"type":"error"}""");
+
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Failed, ex.Failure);
   }
 
   [Fact]
-  public async Task AnalyzeAsync_WhenTextIsNotJson_Throws()
+  public async Task AnalyzeAsync_WhenApiIsUnreachable_ThrowsUnavailable()
+  {
+    var client = CreateClient(new HttpRequestException("Connection refused"));
+
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Unavailable, ex.Failure);
+    Assert.IsType<HttpRequestException>(ex.InnerException);
+  }
+
+  [Fact]
+  public async Task AnalyzeAsync_WhenApiTimesOut_ThrowsUnavailable()
+  {
+    var client = CreateClient(new TaskCanceledException("Timed out", new TimeoutException()));
+
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Unavailable, ex.Failure);
+  }
+
+  [Fact]
+  public async Task AnalyzeAsync_WhenCallerCancels_DoesNotWrapCancellation()
+  {
+    var client = CreateClient(new TaskCanceledException("Canceled"));
+
+    await Assert.ThrowsAsync<TaskCanceledException>(() => client.AnalyzeAsync(ClaimText.Create("Claim")));
+  }
+
+  [Fact]
+  public async Task AnalyzeAsync_WhenTextIsNotJson_ThrowsFailed()
   {
     var (client, _) = CreateClient(HttpStatusCode.OK, Envelope(TextBlock("Sorry, I can't help with that.")));
 
-    await Assert.ThrowsAsync<JsonException>(() => client.AnalyzeAsync(ClaimText.Create("Claim")));
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Failed, ex.Failure);
+    Assert.IsType<JsonException>(ex.InnerException, exactMatch: false);
+  }
+
+  [Theory]
+  [InlineData("""{"techniques":[],"counterArguments":["x"],"truthfulnessScore":0,"explanation":"x"}""")]
+  [InlineData("""{"techniques":[],"counterArguments":["x"],"truthfulnessScore":11,"explanation":"x"}""")]
+  [InlineData("""{"techniques":[],"counterArguments":["x"],"truthfulnessScore":5}""")]
+  [InlineData("null")]
+  public async Task AnalyzeAsync_WhenAnalysisIsIncomplete_ThrowsFailed(string analysis)
+  {
+    var (client, _) = CreateClient(HttpStatusCode.OK, Envelope(TextBlock(analysis)));
+
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Failed, ex.Failure);
   }
 
   [Fact]
-  public async Task AnalyzeAsync_WhenNoTextBlock_Throws()
+  public async Task AnalyzeAsync_WhenBodyIsNotJson_ThrowsFailed()
+  {
+    var (client, _) = CreateClient(HttpStatusCode.OK, "<html>Bad gateway</html>");
+
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Failed, ex.Failure);
+  }
+
+  [Fact]
+  public async Task AnalyzeAsync_WhenNoTextBlock_ThrowsFailed()
   {
     var (client, _) = CreateClient(HttpStatusCode.OK, Envelope());
 
-    await Assert.ThrowsAsync<InvalidOperationException>(() => client.AnalyzeAsync(ClaimText.Create("Claim")));
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Failed, ex.Failure);
+  }
+
+  [Fact]
+  public async Task AnalyzeAsync_SkipsThinkingBlocks()
+  {
+    var thinking = JsonSerializer.Serialize(new { type = "thinking", thinking = "Let me check..." });
+    var (client, _) = CreateClient(HttpStatusCode.OK, Envelope(thinking, TextBlock(AnalysisJson)));
+
+    var result = await client.AnalyzeAsync(ClaimText.Create("Claim"));
+
+    Assert.Equal(3, result.TruthfulnessScore);
   }
 
   [Fact]
@@ -96,21 +185,29 @@ public class ClaudeClientTests
     var body = $$"""{"content":[{{TextBlock("{\"techniques\":[")}}],"stop_reason":"max_tokens"}""";
     var (client, _) = CreateClient(HttpStatusCode.OK, body);
 
-    var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-      () => client.AnalyzeAsync(ClaimText.Create("Claim")));
+    var ex = await AnalyzeExpectingFailure(client);
 
+    Assert.Equal(ClaimAnalysisFailure.Failed, ex.Failure);
     Assert.Contains("512-token limit", ex.Message);
   }
 
   [Fact]
-  public async Task AnalyzeAsync_WhenClaudeRefuses_ThrowsClearError()
+  public async Task AnalyzeAsync_WhenClaudeRefuses_ThrowsRefused()
   {
     var (client, _) = CreateClient(HttpStatusCode.OK, """{"content":[],"stop_reason":"refusal"}""");
 
-    var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-      () => client.AnalyzeAsync(ClaimText.Create("Claim")));
+    var ex = await AnalyzeExpectingFailure(client);
 
-    Assert.Contains("declined", ex.Message);
+    Assert.Equal(ClaimAnalysisFailure.Refused, ex.Failure);
+  }
+
+  private static Task<ClaimAnalysisException> AnalyzeExpectingFailure(ClaudeClient client) =>
+    Assert.ThrowsAsync<ClaimAnalysisException>(() => client.AnalyzeAsync(ClaimText.Create("Claim")));
+
+  private static ClaudeClient CreateClient(Exception error)
+  {
+    var http = new HttpClient(new ThrowingHandler(error)) { BaseAddress = new Uri("https://api.test/") };
+    return new ClaudeClient(http, Microsoft.Extensions.Options.Options.Create(Options));
   }
 
   private static (ClaudeClient Client, StubHandler Handler) CreateClient(HttpStatusCode status, string body)
@@ -145,5 +242,12 @@ public class ClaudeClientTests
         Content = new StringContent(body, Encoding.UTF8, "application/json")
       };
     }
+  }
+
+  private sealed class ThrowingHandler(Exception error) : HttpMessageHandler
+  {
+    protected override Task<HttpResponseMessage> SendAsync(
+      HttpRequestMessage request,
+      CancellationToken cancellationToken) => Task.FromException<HttpResponseMessage>(error);
   }
 }

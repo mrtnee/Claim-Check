@@ -1,15 +1,18 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using ClaimCheck.API.RateLimiting;
 using ClaimCheck.Infrastructure.Auth;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ClaimCheck.API.Auth;
 
 [ApiController]
+[EnableRateLimiting(RateLimitPolicies.Auth)]
 [Route("api/[controller]")]
 public sealed class AuthController(
     UserManager<IdentityUser> userManager,

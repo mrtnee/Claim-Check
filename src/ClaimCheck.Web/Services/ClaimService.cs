@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ClaimCheck.Web.Models;
@@ -24,8 +25,13 @@ public sealed class ClaimService : IClaimService
     if (token is not null)
       request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-    var response = await _http.SendAsync(request, ct);
-    response.EnsureSuccessStatusCode();
+    using var response = await _http.SendAsync(request, ct);
+
+    if (response.StatusCode == HttpStatusCode.Unauthorized)
+      throw new ApiException("Your session has expired. Please log in again.");
+
+    if (!response.IsSuccessStatusCode)
+      throw new ApiException(await ApiErrors.ReadMessageAsync(response, ct));
 
     return await response.Content
       .ReadFromJsonAsync<ClaimResultModel>(cancellationToken: ct)

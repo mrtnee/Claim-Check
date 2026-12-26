@@ -1,3 +1,5 @@
+using ClaimCheck.API.Errors;
+using ClaimCheck.API.RateLimiting;
 using ClaimCheck.Application.Claims;
 using ClaimCheck.Infrastructure;
 using ClaimCheck.Infrastructure.Persistence;
@@ -21,6 +23,9 @@ builder.Services.AddCors(options =>
     .AllowAnyHeader()));
 
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddApiRateLimiting(builder.Configuration);
 builder.Services.AddOpenApi();
 builder.Services.AddScoped<AnalyzeClaimHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -44,10 +49,13 @@ if (app.Environment.IsDevelopment())
   app.MapScalarApiReference();
 }
 
+app.UseExceptionHandler();
 app.UseForwardedHeaders();
 app.UseCors("BlazorClient");
 app.UseAuthentication();
 app.UseAuthorization();
+// After authentication, so the claims limit can tell users apart
+app.UseRateLimiter();
 app.MapControllers();
 app.MapHealthChecks("/health").AllowAnonymous();
 

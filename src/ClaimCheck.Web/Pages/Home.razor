@@ -1,6 +1,7 @@
 @page "/"
 @attribute [Authorize]
 @inject IClaimService ClaimService
+@inject ILogger<Home> Logger
 @implements IDisposable
 
 <PageTitle>ClaimCheck — Propaganda Debunker</PageTitle>
@@ -16,6 +17,8 @@
                   Label="Enter a claim"
                   Variant="Variant.Outlined"
                   Lines="4"
+                  MaxLength="ClaimMaxLength"
+                  Counter="ClaimMaxLength"
                   Placeholder="@_currentPlaceholder"
                   Immediate="true"
                   Disabled="_isLoading"
@@ -91,6 +94,9 @@
 </MudContainer>
 
 @code {
+    // Keep in sync with ClaimText.MaxLength in the Domain project
+    private const int ClaimMaxLength = 1000;
+
     private static readonly string[] Placeholders =
     [
         "Hey, I am actually the smartest person alive.",
@@ -134,13 +140,19 @@
         {
             _result = await ClaimService.AnalyzeAsync(_claimText);
         }
+        catch (ApiException ex)
+        {
+            _errorMessage = ex.Message;
+        }
         catch (HttpRequestException ex)
         {
-            _errorMessage = $"Could not reach the API: {ex.Message}";
+            Logger.LogWarning(ex, "Could not reach the API");
+            _errorMessage = "Could not reach the server. Check your connection and try again.";
         }
         catch (Exception ex)
         {
-            _errorMessage = $"An error occurred: {ex.Message}";
+            Logger.LogError(ex, "Claim analysis failed");
+            _errorMessage = "Something went wrong. Please try again.";
         }
         finally
         {

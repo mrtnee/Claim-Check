@@ -11,9 +11,34 @@ public class ClaimTextTests
   [InlineData("\t\n")]
   public void Create_WithEmptyOrWhitespace_Throws(string? value)
   {
-    var ex = Assert.Throws<ArgumentException>(() => ClaimText.Create(value!));
+    var ex = Assert.Throws<ClaimValidationException>(() => ClaimText.Create(value!));
 
-    Assert.Equal("value", ex.ParamName);
+    Assert.Equal("Claim text is required.", ex.Message);
+  }
+
+  [Fact]
+  public void Create_AtMaxLength_Succeeds()
+  {
+    var claim = ClaimText.Create(new string('a', ClaimText.MaxLength));
+
+    Assert.Equal(ClaimText.MaxLength, claim.Value.Length);
+  }
+
+  [Fact]
+  public void Create_OverMaxLength_Throws()
+  {
+    var ex = Assert.Throws<ClaimValidationException>(
+      () => ClaimText.Create(new string('a', ClaimText.MaxLength + 1)));
+
+    Assert.Contains($"at most {ClaimText.MaxLength} characters", ex.Message);
+  }
+
+  [Fact]
+  public void Create_IgnoresSurroundingWhitespaceForMaxLength()
+  {
+    var claim = ClaimText.Create($"  {new string('a', ClaimText.MaxLength)}  ");
+
+    Assert.Equal(ClaimText.MaxLength, claim.Value.Length);
   }
 
   [Fact]
