@@ -51,7 +51,7 @@ Layered architecture (DDD-inspired, not over-engineered):
 
 ## LLM Integration
 
-Calls the Anthropic API directly via a thin `HttpClient` wrapper. Each request sends a system prompt defining the analysis JSON schema and a user message containing the claim. The prompt instructs Claude to reply with JSON only, which is then deserialized into the domain result.
+Calls the Anthropic API directly via a thin `HttpClient` wrapper. Each request sends a system prompt explaining the analysis fields, a user message containing the claim, and a JSON schema through structured outputs. The API constrains Claude's reply to that schema, so it can be deserialized into the domain result without parsing free text.
 
 ## Getting Started
 

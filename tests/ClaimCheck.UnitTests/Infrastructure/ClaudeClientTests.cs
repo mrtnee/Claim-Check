@@ -201,6 +201,40 @@ public class ClaudeClientTests
     Assert.Equal(ClaimAnalysisFailure.Refused, ex.Failure);
   }
 
+  [Fact]
+  public async Task AnalyzeAsync_SendsAnalysisSchema()
+  {
+    var (client, handler) = CreateClient(HttpStatusCode.OK, Envelope(TextBlock(AnalysisJson)));
+
+    await client.AnalyzeAsync(ClaimText.Create("The earth is flat"));
+
+    using var json = JsonDocument.Parse(handler.LastRequestBody!);
+    var root = json.RootElement;
+
+    var format = root.GetProperty("output_config").GetProperty("format");
+    Assert.Equal("json_schema", format.GetProperty("type").GetString());
+
+    var schema = format.GetProperty("schema");
+    string[] fields = ["techniques", "counterArguments", "truthfulnessScore", "explanation"];
+    Assert.Equal(fields, schema.GetProperty("properties").EnumerateObject().Select(p => p.Name));
+    Assert.Equal(fields, schema.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
+    Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
+
+    var scores = schema.GetProperty("properties").GetProperty("truthfulnessScore").GetProperty("enum");
+    Assert.Equal(Enumerable.Range(1, 10), scores.EnumerateArray().Select(s => s.GetInt32()));
+  }
+
+  [Fact]
+  public async Task AnalyzeAsync_WhenSchemaEnforcementFails_Throws()
+  {
+    var (client, _) = CreateClient(HttpStatusCode.OK, """{"content":[],"stop_reason":"schema_enforcement_failed"}""");
+
+    var ex = await AnalyzeExpectingFailure(client);
+
+    Assert.Equal(ClaimAnalysisFailure.Failed, ex.Failure);
+    Assert.Contains("schema", ex.Message);
+  }
+
   private static Task<ClaimAnalysisException> AnalyzeExpectingFailure(ClaudeClient client) =>
     Assert.ThrowsAsync<ClaimAnalysisException>(() => client.AnalyzeAsync(ClaimText.Create("Claim")));
 

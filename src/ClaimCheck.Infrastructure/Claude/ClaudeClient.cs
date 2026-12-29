@@ -20,14 +20,27 @@ public sealed class ClaudeClient(HttpClient http, IOptions<ClaudeOptions> option
 
   private const string SystemPrompt =
       "You are a propaganda analysis expert. When given a claim, analyze it for propaganda " +
-      "techniques, logical fallacies, and factual accuracy. Respond ONLY with a single JSON " +
-      "object — no markdown, no code fences, no extra text.\n\n" +
+      "techniques, logical fallacies, and factual accuracy.\n\n" +
       "Required fields:\n" +
       "- \"techniques\": string[] — propaganda techniques / logical fallacies found (empty array if none)\n" +
-      "- \"counterArguments\": string[] — concise counter-arguments or corrective evidence (at least one)\n" +
+      "- \"counterArguments\": string[] — concise counter-arguments or corrective evidence (at least one, at most five)\n" +
       "- \"truthfulnessScore\": int 1–10 (1 = completely false, 10 = completely true)\n" +
       "- \"explanation\": string — neutral 2-4 sentence analysis\n\n" +
       "Example: {\"techniques\":[\"appeal to fear\"],\"counterArguments\":[\"Studies show...\"],\"truthfulnessScore\":3,\"explanation\":\"...\"}";
+
+  private static readonly object AnalysisSchema = new
+  {
+    type = "object",
+    properties = new
+    {
+      techniques = new { type = "array", items = new { type = "string" } },
+      counterArguments = new { type = "array", items = new { type = "string" }, minItems = 1 },
+      truthfulnessScore = new { type = "integer", @enum = new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 } },
+      explanation = new { type = "string" }
+    },
+    required = new[] { "techniques", "counterArguments", "truthfulnessScore", "explanation" },
+    additionalProperties = false
+  };
 
   public async Task<ClaimAnalysisResult> AnalyzeAsync(ClaimText claim, CancellationToken ct = default)
   {
@@ -39,6 +52,14 @@ public sealed class ClaudeClient(HttpClient http, IOptions<ClaudeOptions> option
       messages = new[]
       {
         new { role = "user", content = claim.Value }
+      },
+      output_config = new
+      {
+        format = new
+        {
+          type = "json_schema",
+          schema = AnalysisSchema
+        }
       }
     };
 
@@ -67,12 +88,15 @@ public sealed class ClaudeClient(HttpClient http, IOptions<ClaudeOptions> option
       throw Failed("Anthropic API returned a body that is not valid JSON.", ex);
     }
 
-    // Check before reading the content: both cases can come back with partial text or none at all.
+    // Check before reading the content: these can all come back with partial text or none at all.
     if (envelope?.StopReason == "max_tokens")
       throw Failed($"Claude's reply was cut off at the {_options.MaxTokens}-token limit. Increase Anthropic:MaxTokens.");
 
     if (envelope?.StopReason == "refusal")
       throw new ClaimAnalysisException(ClaimAnalysisFailure.Refused, "Claude declined to analyze this claim.");
+
+    if (envelope?.StopReason == "schema_enforcement_failed")
+      throw Failed("Claude's reply did not conform to the requested schema.");
 
     var text = envelope?.Content?.FirstOrDefault(c => c.Type == "text")?.Text
       ?? throw Failed("Claude's reply has no text.");
